@@ -34,7 +34,11 @@ pip install -r backend/requirements.txt
 export GOOGLE_API_KEY="your_api_key_here"
 export GOOGLE_GENAI_USE_VERTEXAI=False
 ```
+### Run the unit tests
 
+```bash
+pytest path/to/your/test_files
+```
 ### Running the Application
 
 Once you have completed the setup, you can start the FastAPI server using uvicorn:

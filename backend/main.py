@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from backend.controller.routes import APIRoutes
+from backend.utils.agent_runner_manager import AgentRunnerManager
 from dotenv import load_dotenv
 
 # Load environment variables from .env file
@@ -12,7 +13,8 @@ app = FastAPI(
 )
 
 # Include the API routes
-api_routes_instance = APIRoutes()
+agent_runner_manager_instance = AgentRunnerManager()
+api_routes_instance = APIRoutes(agent_runner_manager_instance)
 app.include_router(api_routes_instance.router)
 
 

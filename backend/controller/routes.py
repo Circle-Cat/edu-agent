@@ -1,20 +1,21 @@
-from fastapi import APIRouter, Depends, HTTPException, status, Body
+from fastapi import APIRouter, HTTPException, status, Body, Header
 from fastapi.responses import JSONResponse
-from typing import List
+from typing import List, Annotated
 
-from google.genai.types import Part
-
-from backend.utils.dependencies import get_message_service
-from backend.service.message_service import MessageService
+from google.genai.types import Part, Content
+from backend.utils.agent_runner_manager import AgentRunnerManager
 
 
 class APIRoutes:
     """
-    This class defines the API routes for text message, image, and audio processing.
+    Defines the API routes. Business logic is delegated to AgentRunnerManager.
     """
 
-    def __init__(self):
-        self.router = APIRouter(tags=["Messages, Image, and Audio"], prefix="/api")
+    def __init__(self, agent_runner_manager: AgentRunnerManager):
+        self.router = APIRouter(tags=["Agent Interaction"], prefix="/api")
+        self.agent_runner_manager = agent_runner_manager
+
+        # Register routes
         self.router.post(
             "/send_message",
             summary="Send a list of parts (text or file) to the agent",
@@ -23,7 +24,10 @@ class APIRoutes:
 
     async def send_message(
         self,
-        service: MessageService = Depends(get_message_service),
+        user_id: Annotated[str, Header(description="The user's unique identifier.")],
+        session_id: Annotated[
+            str, Header(description="The session's unique identifier.")
+        ],
         tList: List[Part] = Body(
             ...,
             description="A list of parts, where each part can be text or a file.",
@@ -35,34 +39,32 @@ class APIRoutes:
                         "data": "base64-encoded-image-data",
                     }
                 },
-                {
-                    "inline_data": {
-                        "mime_type": "audio/mpeg",
-                        "data": "base64-encoded-audio-data",
-                    }
-                },
-                {
-                    "inline_data": {
-                        "mime_type": "video/mp4",
-                        "data": "base64-encoded-video-data",
-                    }
-                },
             ],
         ),
     ) -> JSONResponse:
         """
-        Receives a list of parts (tList), where each part can be text or a file.
-        The file is represented as a dictionary with 'mime_type' and 'data' (base64 encoded).
-        The list is passed to the agent for processing.
+        API endpoint: Send a list of message parts to the agent.
         """
         try:
-            agent_response_text = await service.process_message_input(tList=tList)
-            response_payload = {"agent_response": agent_response_text}
+            if not tList:
+                raise ValueError("At least one input is required")
 
-            return JSONResponse(
-                content=response_payload, status_code=status.HTTP_200_OK
+            query_content = Content(role="user", parts=tList)
+
+            agent_response_text = await self.agent_runner_manager.run_query(
+                user_id=user_id, session_id=session_id, query_content=query_content
             )
 
+            return JSONResponse(
+                content={"agent_response": agent_response_text},
+                status_code=status.HTTP_200_OK,
+            )
+
+        except ValueError as ve:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(ve),
+            )
         except Exception as e:
             print(f"Failed to process message: {e}")
             raise HTTPException(
